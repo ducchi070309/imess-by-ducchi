@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capability for iMess allowing IPC from Instagram Direct",
+  "windows": [
+    "main"
+  ],
+  "remote": {
+    "urls": [
+      "https://www.instagram.com/*",
+      "https://instagram.com/*"
+    ]
+  },
+  "permissions": [
+    "core:default"
+  ]
+}
