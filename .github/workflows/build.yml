@@ -1,0 +1,82 @@
+name: Build iMess for Windows
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install Tauri CLI
+        run: npm install
+
+      - name: Build iMess (Windows NSIS Installer & Portable EXE)
+        run: npm run build
+
+      - name: Prepare Release Artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-release | Out-Null
+
+          $nsisInstaller = Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*-setup.exe" | Select-Object -First 1
+          if ($nsisInstaller) {
+            Copy-Item $nsisInstaller.FullName "dist-release/iMess-windows-setup.exe"
+          } else {
+            Write-Error "NSIS installer not found!"
+            exit 1
+          }
+
+          $portableExe = "src-tauri/target/release/imess.exe"
+          if (Test-Path $portableExe) {
+            Copy-Item $portableExe "dist-release/iMess-windows-portable.exe"
+          } else {
+            Write-Error "Portable binary not found!"
+            exit 1
+          }
+
+          Get-ChildItem dist-release
+
+      - name: Upload Downloadable Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: iMess-Windows-EXE
+          path: dist-release/*.exe
+          retention-days: 90
+
+      - name: Publish to GitHub Releases
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "v1.0.0"
+          $notes = "iMess v1.0.0 cho Windows - Ung dung nhan tin Instagram Direct gon nhe (Tauri v2).`n`n- iMess-windows-setup.exe: Ban cai dat chuan (tao Shortcut Desktop & Start Menu).`n- iMess-windows-portable.exe: Ban chay ngay khong can cai dat."
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --title "iMess v1.0.0 (Windows)" --notes $notes
+          }
+          gh release upload $tag "dist-release/iMess-windows-setup.exe" "dist-release/iMess-windows-portable.exe" --clobber
